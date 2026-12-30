@@ -1,0 +1,49 @@
+# Environment files. Only the templates are committed.
+.env
+.env.*
+!.env.example
+
+# Dependencies
+node_modules/
+vendor/
+
+# Flutter
+/mobile_app/build/
+/mobile_app/.dart_tool/
+/mobile_app/.flutter-plugins-dependencies
+/mobile_app/android/.gradle/
+/mobile_app/android/.kotlin/
+/mobile_app/android/local.properties
+
+# Keys and credentials
+/backend/storage/*.key
+/backend/auth.json
+key.properties
+*.pem
+*.jks
+*.keystore
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+
+# Logs
+*.log
+
+# Build output and caches
+/frontend/dist/
+/backend/public/build/
+/backend/public/hot
+/backend/public/storage
+.phpunit.cache/
+.phpunit.result.cache
+*.tsbuildinfo
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
