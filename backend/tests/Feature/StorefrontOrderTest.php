@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
 use App\Events\OrderCreated;
 use App\Models\MenuItem;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\Concerns\InteractsWithWorkspaces;
@@ -28,6 +30,26 @@ class StorefrontOrderTest extends TestCase
         $this->getJson('/api/storefront/unknown-tenant/menu')->assertNotFound();
     }
 
+    public function test_the_menu_marks_the_dishes_ordered_most(): void
+    {
+        $tenant = $this->tenant('burger-lab');
+        $branch = $tenant->branches()->first();
+        OrderItem::query()->whereRelation('order', 'tenant_id', $tenant->id)->delete();
+
+        $sales = ['skinny-fries' => [30, OrderStatus::Delivered], 'lab-power-bowl' => [12, OrderStatus::Pending], 'hot-honey-wings-8-pc' => [9, OrderStatus::Delivered], 'triple-cheese-melt' => [50, OrderStatus::Cancelled]];
+
+        foreach ($sales as $slug => [$quantity, $status]) {
+            $item = $this->menuItem('burger-lab', $slug);
+            Order::factory()->status($status)->create(['branch_id' => $branch->id])->items()->create([
+                'menu_item_id' => $item->id, 'name' => $item->name, 'unit_price' => 1, 'quantity' => $quantity, 'line_total' => $quantity,
+            ]);
+        }
+
+        $this->getJson('/api/storefront/burger-lab/menu')
+            ->assertOk()
+            ->assertJsonPath('popular_item_ids', [$this->menuItem('burger-lab', 'skinny-fries')->id, $this->menuItem('burger-lab', 'lab-power-bowl')->id]);
+    }
+
     public function test_checkout_prices_the_order_on_the_server_and_broadcasts_it(): void
     {
         Event::fake([OrderCreated::class]);
@@ -43,7 +65,7 @@ class StorefrontOrderTest extends TestCase
             'delivery_address' => '12 Grand St, Brooklyn',
             'items' => [
                 ['menu_item_id' => $burger->id, 'quantity' => 2, 'modifiers' => [
-                    ['group' => 'Patty', 'option' => 'Double'],
+                    ['group' => 'Patty', 'option' => 'Extra patty'],
                     ['group' => 'Extras', 'option' => 'Smoked bacon'],
                 ]],
                 ['menu_item_id' => $fries->id, 'quantity' => 1, 'modifiers' => [['group' => 'Size', 'option' => 'Large']]],

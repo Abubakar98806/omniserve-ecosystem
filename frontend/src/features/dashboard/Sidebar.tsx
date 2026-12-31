@@ -1,9 +1,10 @@
-import { BarChart3, ChefHat, ClipboardList, LogOut, Settings, ShieldCheck, Store, UtensilsCrossed } from 'lucide-react'
+import { BarChart3, ChefHat, ClipboardList, LogOut, Settings, ShieldCheck, Store, Users, UtensilsCrossed } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Avatar } from '../../components/Avatar'
 import { TenantLogo } from '../../components/TenantLogo'
 import { cn } from '../../components/ui/cn'
+import { Select } from '../../components/ui/Select'
 import { Wordmark } from '../../components/Wordmark'
 import { ROLE_TITLES } from '../../lib/roles'
 import type { AdminTenant, Tenant } from '../../lib/types'
@@ -14,6 +15,7 @@ const ICONS: Record<Tab, ReactNode> = {
   overview: <BarChart3 className="size-4.5" aria-hidden />,
   orders: <ClipboardList className="size-4.5" aria-hidden />,
   menu: <UtensilsCrossed className="size-4.5" aria-hidden />,
+  team: <Users className="size-4.5" aria-hidden />,
   settings: <Settings className="size-4.5" aria-hidden />,
   access: <ShieldCheck className="size-4.5" aria-hidden />,
 }
@@ -64,10 +66,10 @@ export function Sidebar({ tab, tenant, isPlatform, workspaces, onScope, open, on
           {workspaces ? (
             <label className="block px-2">
               <span className="mb-1.5 block text-xs font-medium text-slate-500">Workspace</span>
-              <select
+              <Select
                 value={session.inspectSlug ?? ''}
                 onChange={(event) => onScope(event.target.value)}
-                className="h-9 w-full rounded-lg border border-slate-200/80 bg-white px-2 text-sm font-medium text-slate-800 shadow-card outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+                className="w-full"
               >
                 <option value="">All workspaces</option>
                 {workspaces.map((workspace) => (
@@ -75,7 +77,7 @@ export function Sidebar({ tab, tenant, isPlatform, workspaces, onScope, open, on
                     {workspace.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           ) : (
             tenant && (

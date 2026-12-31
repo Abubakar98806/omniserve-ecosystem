@@ -7,9 +7,11 @@ use App\Enums\OrderType;
 use App\Models\Order;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection as BaseCollection;
+use Illuminate\Support\LazyCollection;
 
 class OrderRepository implements OrderRepositoryInterface
 {
@@ -17,16 +19,18 @@ class OrderRepository implements OrderRepositoryInterface
 
     public function paginate(array $filters, int $perPage): LengthAwarePaginator
     {
-        return Order::query()
-            ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
-            ->when($filters['branch_id'] ?? null, fn ($query, int|string $branchId) => $query->where('branch_id', $branchId))
-            ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(fn ($inner) => $inner
-                ->where('order_number', 'like', "%{$search}%")
-                ->orWhere('customer_name', 'like', "%{$search}%")))
+        return $this->matching($filters)
             ->with(self::SUMMARY)
             ->latest()
             ->latest('id')
             ->paginate($perPage);
+    }
+
+    public function eachMatching(array $filters): LazyCollection
+    {
+        return $this->matching($filters)
+            ->with(['items', 'branch', 'tenant'])
+            ->lazyByIdDesc(500);
     }
 
     public function inKitchen(?int $branchId = null): Collection
@@ -137,5 +141,19 @@ class OrderRepository implements OrderRepositoryInterface
             ->selectRaw('status, COUNT(*) as aggregate')
             ->groupBy('status')
             ->pluck('aggregate', 'status');
+    }
+
+    /**
+     * @param  array{status?: string|null, branch_id?: int|string|null, search?: string|null}  $filters
+     * @return Builder<Order>
+     */
+    private function matching(array $filters): Builder
+    {
+        return Order::query()
+            ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
+            ->when($filters['branch_id'] ?? null, fn ($query, int|string $branchId) => $query->where('branch_id', $branchId))
+            ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where(fn ($inner) => $inner
+                ->where('order_number', 'like', "%{$search}%")
+                ->orWhere('customer_name', 'like', "%{$search}%")));
     }
 }

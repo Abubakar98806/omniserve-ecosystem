@@ -111,3 +111,83 @@ h3,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* With an order open, printing gives its receipt and nothing else. Sized for an 80 mm till roll. */
+.receipt {
+  display: none;
+}
+
+@page receipt {
+  margin: 4mm;
+}
+
+@media print {
+  body:has(> .receipt) {
+    padding: 0;
+    overflow: visible !important;
+    background: #fff;
+
+    > :not(.receipt) {
+      display: none !important;
+    }
+  }
+
+  .receipt {
+    display: block;
+    page: receipt;
+    width: 72mm;
+    font: 12px/1.45 var(--font-sans);
+    color: #000;
+
+    header,
+    footer {
+      text-align: center;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    section,
+    table,
+    dl,
+    footer {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed #000;
+    }
+    .receipt-number {
+      font-size: 15px;
+      font-weight: 700;
+    }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    td {
+      padding: 2px 0;
+      vertical-align: top;
+    }
+    td:first-child {
+      width: 7mm;
+    }
+    td:last-child,
+    dd {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    small {
+      display: block;
+      font-size: 11px;
+    }
+    dl > div {
+      display: flex;
+      justify-content: space-between;
+    }
+    dl > div:last-child {
+      margin-top: 4px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+  }
+}

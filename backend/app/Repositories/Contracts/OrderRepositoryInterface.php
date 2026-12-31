@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection as BaseCollection;
+use Illuminate\Support\LazyCollection;
 
 /**
  * Orders of the current tenant, or of every tenant for a super admin who has
@@ -22,6 +23,15 @@ interface OrderRepositoryInterface
      * @return LengthAwarePaginator<int, Order>
      */
     public function paginate(array $filters, int $perPage): LengthAwarePaginator;
+
+    /**
+     * The same orders without pages, read in chunks: newest first, each with its
+     * items, branch and tenant.
+     *
+     * @param  array{status?: string|null, branch_id?: int|string|null, search?: string|null}  $filters
+     * @return LazyCollection<int, Order>
+     */
+    public function eachMatching(array $filters): LazyCollection;
 
     /**
      * Orders the kitchen still has to deal with, oldest first.

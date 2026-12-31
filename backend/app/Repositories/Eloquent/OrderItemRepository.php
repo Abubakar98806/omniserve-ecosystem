@@ -24,4 +24,21 @@ class OrderItemRepository implements OrderItemRepositoryInterface
             ->limit($limit)
             ->get();
     }
+
+    public function popularMenuItemIds(CarbonInterface $since, int $minimumSold, int $limit): Collection
+    {
+        return OrderItem::query()
+            ->whereNotNull('menu_item_id')
+            ->whereHas('order', fn ($query) => $query
+                ->where('created_at', '>=', $since)
+                ->where('status', '!=', OrderStatus::Cancelled))
+            ->toBase()
+            ->select('menu_item_id')
+            ->groupBy('menu_item_id')
+            ->havingRaw('SUM(quantity) >= ?', [$minimumSold])
+            ->orderByRaw('SUM(quantity) DESC')
+            ->limit($limit)
+            ->pluck('menu_item_id')
+            ->map(fn (int|string $id): int => (int) $id);
+    }
 }

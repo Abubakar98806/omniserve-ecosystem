@@ -21,7 +21,7 @@ class TenantRepository implements TenantRepositoryInterface
     public function allWithUsers(): Collection
     {
         return Tenant::query()
-            ->with(['users' => fn ($query) => $query->orderBy('id')])
+            ->with(['users' => fn ($query) => $query->whereNull('deactivated_at')->orderBy('id')])
             ->orderBy('name')
             ->get();
     }

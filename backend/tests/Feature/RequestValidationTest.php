@@ -26,6 +26,7 @@ class RequestValidationTest extends TestCase
             'kitchen branch' => ['/api/kds/orders?branch_id=abc', 'branch_id'],
             'order status' => ['/api/orders?status=lost', 'status'],
             'order page size' => ['/api/orders?per_page=101', 'per_page'],
+            'export status' => ['/api/orders/export?status=lost', 'status'],
             'audit log page size' => ['/api/admin/audit-logs?per_page=0', 'per_page'],
         ];
     }
@@ -46,6 +47,14 @@ class RequestValidationTest extends TestCase
         $this->patchJson("/api/menu-items/{$menuItem->id}", ['name' => 'Not editable here'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['is_available' => 'Send at least one of']);
+    }
+
+    public function test_a_super_admin_has_to_pick_a_workspace_before_seeing_its_team(): void
+    {
+        $this->actingAsStaff('burger-lab', UserRole::SuperAdmin);
+
+        $this->getJson('/api/team')->assertUnprocessable()->assertJsonPath('message', 'Select a workspace first.');
+        $this->getJson('/api/team', ['X-Tenant-Slug' => 'burger-lab'])->assertOk()->assertJsonCount(3, 'data');
     }
 
     public function test_a_super_admin_has_to_pick_a_workspace_before_changing_its_settings(): void

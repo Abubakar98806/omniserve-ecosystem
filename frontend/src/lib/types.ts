@@ -114,6 +114,7 @@ export interface StorefrontMenu {
   tenant: Tenant
   branches: Branch[]
   categories: Category[]
+  popular_item_ids: number[]
 }
 
 export interface SelectedModifier {
@@ -221,7 +222,8 @@ export interface AnalyticsOverview {
     sample_size: number
   }
   peak_hours: { peak_hour: number | null; hours: { hour: number; label: string; orders: number; revenue: number }[] }
-  revenue_by_day: { date: string; orders: number; revenue: number }[]
+  /** previous_revenue: the same day, one period earlier. */
+  revenue_by_day: { date: string; orders: number; revenue: number; previous_revenue: number }[]
   top_items: { name: string; quantity: number; revenue: number }[]
   active_orders: Record<'pending' | 'preparing' | 'ready' | 'dispatched' | 'total', number>
   saas: null | {
@@ -296,6 +298,26 @@ export interface NewMenuItem {
 }
 
 export type WorkspacePatch = Partial<Pick<Tenant, 'name' | 'timezone' | 'tax_rate' | 'delivery_fee'> & { primary_color: string }>
+
+export type StaffRole = Exclude<Role, 'super_admin'>
+
+export interface TeamMember {
+  id: number
+  name: string
+  email: string
+  phone: string | null
+  role: StaffRole
+  is_active: boolean
+  added_at: string
+}
+
+export interface NewTeamMember {
+  name: string
+  email: string
+  phone: string | null
+  role: StaffRole
+  password: string
+}
 
 export interface AdminTenant {
   id: number

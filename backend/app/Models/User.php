@@ -17,7 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
  * token's user before the tenant is known, and super admins have no tenant.
  * Queries for staff of a tenant must filter on tenant_id explicitly.
  */
-#[Fillable(['tenant_id', 'name', 'email', 'phone', 'role', 'password'])]
+#[Fillable(['tenant_id', 'name', 'email', 'phone', 'role', 'password', 'deactivated_at'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -33,6 +33,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'deactivated_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
         ];
@@ -44,6 +45,14 @@ class User extends Authenticatable
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * An owner can switch a member off, which keeps their name on past orders.
+     */
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
     }
 
     public function isSuperAdmin(): bool

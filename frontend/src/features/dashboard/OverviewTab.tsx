@@ -1,7 +1,7 @@
 import { Award, DollarSign, Flame, Receipt, Store } from 'lucide-react'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { formatMinutes, formatMoney, formatShortDate } from '../../lib/format'
+import { formatMinutes, formatMoney, formatShortDate, formatTimeZone } from '../../lib/format'
 import type { AdminTenant, AnalyticsOverview } from '../../lib/types'
 import { ChartCard } from './ChartCard'
 import { OrdersByDayChart, PeakHoursChart, RevenueTrendChart } from './charts'
@@ -15,7 +15,9 @@ export function OverviewTab({ analytics, workspaces, onInspect }: { analytics: A
   const currency = analytics.meta.currency ?? 'USD'
   const days = analytics.revenue_by_day
   const { summary, previous, prep_time, active_orders: active } = analytics
-  const period = analytics.meta.days === 1 ? '24 hours' : `${analytics.meta.days} days`
+  const isToday = analytics.meta.days === 1
+  const period = isToday ? 'Today' : `Last ${analytics.meta.days} days`
+  const before = isToday ? 'yesterday by this time' : 'the period before'
 
   return (
     <div className="space-y-6">
@@ -24,13 +26,13 @@ export function OverviewTab({ analytics, workspaces, onInspect }: { analytics: A
       {!isPlatform && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <KpiCard label="Revenue" value={formatMoney(summary.revenue, currency)} trend={<TrendPill current={summary.revenue} previous={previous.revenue} />} footer={`${formatMoney(previous.revenue, currency)} in the previous ${period}`} />
+            <KpiCard label="Revenue" value={formatMoney(summary.revenue, currency)} trend={<TrendPill current={summary.revenue} previous={previous.revenue} />} footer={`${formatMoney(previous.revenue, currency)} ${before}`} />
             <KpiCard label="Orders" value={summary.orders} trend={<TrendPill current={summary.orders} previous={previous.orders} />} footer={`${summary.cancelled_orders} cancelled (${summary.cancellation_rate}%)`} />
             <KpiCard
               label="Average order"
               value={formatMoney(summary.average_order_value, currency)}
               trend={<TrendPill current={summary.average_order_value} previous={previous.average_order_value} />}
-              footer={`${formatMoney(previous.average_order_value, currency)} in the previous ${period}`}
+              footer={`${formatMoney(previous.average_order_value, currency)} ${before}`}
             />
             <KpiCard
               label="Average prep time"
@@ -63,45 +65,53 @@ export function OverviewTab({ analytics, workspaces, onInspect }: { analytics: A
       )}
 
       <div className="grid gap-6 xl:grid-cols-5">
-        <div className="xl:col-span-3">
-          {isPlatform ? (
-            <ChartCard
-              title="Orders per day"
-              subtitle={`All workspaces · last ${period} (UTC)`}
-              icon={<Receipt className="size-4" />}
-              rows={days}
-              rowKey={(row) => row.date}
-              columns={[
-                { header: 'Day', cell: (row) => formatShortDate(row.date) },
-                { header: 'Orders', cell: (row) => row.orders, align: 'right' },
-              ]}
-            >
-              <OrdersByDayChart data={days} />
-            </ChartCard>
-          ) : (
-            <ChartCard
-              title="Revenue"
-              subtitle={`Last ${period} · excludes cancelled orders`}
-              icon={<DollarSign className="size-4" />}
-              rows={days}
-              rowKey={(row) => row.date}
-              columns={[
-                { header: 'Day', cell: (row) => formatShortDate(row.date) },
-                { header: 'Orders', cell: (row) => row.orders, align: 'right' },
-                { header: 'Revenue', cell: (row) => formatMoney(row.revenue, currency), align: 'right' },
-              ]}
-            >
-              <RevenueTrendChart data={days} currency={currency} />
-            </ChartCard>
-          )}
-        </div>
-        <div className="xl:col-span-2">
+        {/* One day has no trend to draw; its hours take the full width instead. */}
+        {!isToday && (
+          <div className="xl:col-span-3">
+            {isPlatform ? (
+              <ChartCard
+                title="Orders per day"
+                subtitle={`All workspaces · ${period.toLowerCase()} (UTC)`}
+                icon={<Receipt className="size-4" />}
+                rows={days}
+                rowKey={(row) => row.date}
+                columns={[
+                  { header: 'Day', cell: (row) => formatShortDate(row.date) },
+                  { header: 'Orders', cell: (row) => row.orders, align: 'right' },
+                ]}
+              >
+                <OrdersByDayChart data={days} />
+              </ChartCard>
+            ) : (
+              <ChartCard
+                title="Revenue"
+                subtitle={`${period} · excludes cancelled orders`}
+                icon={<DollarSign className="size-4" />}
+                rows={days}
+                rowKey={(row) => row.date}
+                columns={[
+                  { header: 'Day', cell: (row) => formatShortDate(row.date) },
+                  { header: 'Orders', cell: (row) => row.orders, align: 'right' },
+                  { header: 'Revenue', cell: (row) => formatMoney(row.revenue, currency), align: 'right' },
+                  { header: `${analytics.meta.days} days earlier`, cell: (row) => formatMoney(row.previous_revenue, currency), align: 'right' },
+                ]}
+                legend={[
+                  { label: period, color: VIZ.series1 },
+                  { label: `Previous ${analytics.meta.days} days`, color: VIZ.previous, dashed: true },
+                ]}
+              >
+                <RevenueTrendChart data={days} currency={currency} previousLabel={`${analytics.meta.days} days earlier`} />
+              </ChartCard>
+            )}
+          </div>
+        )}
+        <div className={isToday ? 'xl:col-span-5' : 'xl:col-span-2'}>
           <ChartCard
             title="Peak hours"
             subtitle={
               analytics.peak_hours.peak_hour === null
                 ? 'No orders in this window'
-                : `Busiest at ${String(analytics.peak_hours.peak_hour).padStart(2, '0')}:00 (${isPlatform ? 'each workspace’s local time' : analytics.meta.timezone})`
+                : `Busiest at ${String(analytics.peak_hours.peak_hour).padStart(2, '0')}:00, ${isPlatform ? 'each workspace’s local time' : formatTimeZone(analytics.meta.timezone)}`
             }
             icon={<Flame className="size-4" />}
             rows={analytics.peak_hours.hours.filter((row) => row.orders > 0)}
@@ -128,16 +138,20 @@ export function OverviewTab({ analytics, workspaces, onInspect }: { analytics: A
 }
 
 function BranchPerformance({ analytics, currency }: { analytics: AnalyticsOverview; currency: string | null }) {
-  const max = Math.max(1, ...analytics.branches.map((branch) => (currency ? branch.revenue : branch.orders)))
+  // The API ranks by revenue, which cannot be compared across currencies.
+  const branches = currency ? analytics.branches : analytics.branches.toSorted((a, b) => b.orders - a.orders)
+  const values = branches.map((branch) => (currency ? branch.revenue : branch.orders))
+  const max = Math.max(1, ...values)
+  const total = values.reduce((sum, value) => sum + value, 0)
 
   return (
     <Card>
       <CardHeader title="Branch performance" subtitle={currency ? 'Revenue by branch' : 'Orders by branch, all workspaces'} icon={<Store className="size-4" />} />
-      {analytics.branches.length === 0 ? (
+      {branches.length === 0 ? (
         <EmptyState title="No branches" />
       ) : (
-        <ul className="space-y-4 p-5">
-          {analytics.branches.map((branch) => {
+        <ul className="space-y-6 p-5">
+          {branches.map((branch) => {
             const value = currency ? branch.revenue : branch.orders
             return (
               <li key={branch.branch_id}>
@@ -151,6 +165,12 @@ function BranchPerformance({ analytics, currency }: { analytics: AnalyticsOvervi
                 <div className="mt-1.5 h-2 rounded-full bg-slate-100" aria-hidden>
                   <div className="h-full rounded-full" style={{ width: `${(value / max) * 100}%`, backgroundColor: VIZ.series1 }} />
                 </div>
+                {total > 0 && (
+                  <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
+                    {Math.round((value / total) * 100)}% of the total
+                    {currency && ` · average order ${formatMoney(branch.average_order_value, currency)}`}
+                  </p>
+                )}
               </li>
             )
           })}

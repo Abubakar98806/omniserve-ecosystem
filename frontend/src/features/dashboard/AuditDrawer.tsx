@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bike, Globe, MapPin, Phone, User as UserIcon } from 'lucide-react'
+import { Bike, Globe, MapPin, Phone, Printer, User as UserIcon } from 'lucide-react'
+import { Button } from '../../components/ui/Button'
 import { Drawer } from '../../components/ui/Drawer'
 import { Skeleton } from '../../components/ui/Spinner'
 import { api, authKey, type AuthContext } from '../../lib/api'
-import { formatMoney, formatTimestamp, STATUS_LABELS, TYPE_LABELS } from '../../lib/format'
+import { formatMoney, formatTimestamp, formatTimeZone, STATUS_LABELS, TYPE_LABELS } from '../../lib/format'
 import { ROLE_TITLES } from '../../lib/roles'
+import { Receipt } from './Receipt'
 import { StatusBadge } from './StatusBadge'
 
 /** Order Audit Log: GET /api/orders/{id} with every order_status_logs row (time, user, IP). */
@@ -62,8 +64,39 @@ export function AuditDrawer({
           </section>
 
           <section>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-slate-900">Items</h3>
+              <Button variant="secondary" size="sm" onClick={() => window.print()} icon={<Printer className="size-3.5" aria-hidden />}>
+                Print receipt
+              </Button>
+            </div>
+            <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80">
+              {(order.items ?? []).map((item) => (
+                <li key={item.id} className="flex gap-3 px-4 py-3 text-sm">
+                  <span className="font-semibold text-slate-900">{item.quantity}×</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium text-slate-800">{item.name}</span>
+                    {item.modifiers.length > 0 && (
+                      <span className="block text-xs text-slate-500">
+                        {item.modifiers.map((modifier) => `${modifier.option}${modifier.price ? ` (+${money(modifier.price)})` : ''}`).join(', ')}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-slate-900 tabular-nums">{money(item.line_total)}</span>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-3 space-y-1 text-sm">
+              <Row label="Subtotal" value={money(order.totals.subtotal)} />
+              <Row label="Tax" value={money(order.totals.tax)} />
+              {order.totals.delivery_fee > 0 && <Row label="Delivery" value={money(order.totals.delivery_fee)} />}
+              <Row label="Total" value={money(order.totals.total)} strong />
+            </dl>
+          </section>
+
+          <section>
             <h3 className="text-sm font-semibold text-slate-900">Status history</h3>
-            <p className="mt-1 text-xs text-slate-500">Times shown in {timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+            <p className="mt-1 text-xs text-slate-500">{formatTimeZone(timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>
             <ol className="relative mt-4 space-y-5 border-l-2 border-slate-200/80 pl-6">
               {(order.status_logs ?? []).map((log) => (
                 <li key={log.id} className="relative">
@@ -93,32 +126,7 @@ export function AuditDrawer({
               ))}
             </ol>
           </section>
-
-          <section>
-            <h3 className="text-sm font-semibold text-slate-900">Items</h3>
-            <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200/80">
-              {(order.items ?? []).map((item) => (
-                <li key={item.id} className="flex gap-3 px-4 py-3 text-sm">
-                  <span className="font-semibold text-slate-900">{item.quantity}×</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium text-slate-800">{item.name}</span>
-                    {item.modifiers.length > 0 && (
-                      <span className="block text-xs text-slate-500">
-                        {item.modifiers.map((modifier) => `${modifier.option}${modifier.price ? ` (+${money(modifier.price)})` : ''}`).join(', ')}
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-slate-900 tabular-nums">{money(item.line_total)}</span>
-                </li>
-              ))}
-            </ul>
-            <dl className="mt-3 space-y-1 text-sm">
-              <Row label="Subtotal" value={money(order.totals.subtotal)} />
-              <Row label="Tax" value={money(order.totals.tax)} />
-              {order.totals.delivery_fee > 0 && <Row label="Delivery" value={money(order.totals.delivery_fee)} />}
-              <Row label="Total" value={money(order.totals.total)} strong />
-            </dl>
-          </section>
+          <Receipt order={order} money={money} timeZone={timeZone} />
         </div>
       )}
     </Drawer>

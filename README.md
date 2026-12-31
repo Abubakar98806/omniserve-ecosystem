@@ -10,10 +10,12 @@ Online ordering for restaurants, on one platform for many of them. Customers ord
 
 ## What it does
 
-- **Storefront.** Each restaurant has a public menu in its own colours at `/store/<slug>`. Customers order for delivery, pickup or a table, then follow the order on a private tracking link.
+- **Storefront.** Each restaurant has a public menu in its own colours at `/store/<slug>`. Customers search it, see which dishes sell most, order for delivery, pickup or a table, then follow the order on a private tracking link.
 - **Kitchen display.** Orders move from pending to preparing to ready, with timers that flag late ones.
 - **Rider app and web page.** Riders pick up ready orders and mark them delivered.
-- **Owner dashboard.** Revenue, peak hours, prep times and best sellers, plus the order log, the menu and the workspace settings.
+- **Owner dashboard.** Revenue, peak hours, prep times and best sellers, each period compared with the one before it. Also the menu and the workspace settings.
+- **Orders.** Every order with its full history. Owners can print a receipt for an 80 mm printer or export the list as CSV.
+- **Team.** Owners add kitchen staff, riders and other owners, and switch off the account of someone who leaves. A switched-off account is signed out and cannot sign in.
 - **Platform console.** A super admin sees every restaurant and can work inside one by impersonating a member. Those sessions last 60 minutes, and the audit log names both people.
 
 New restaurants sign up at `/register` and get their own workspace, first branch and menu categories.
@@ -31,7 +33,7 @@ An order can be cancelled until it is dispatched or delivered. Every change is s
 
 | | Owner | Kitchen | Rider | Super admin |
 | --- | --- | --- | --- | --- |
-| Dashboard, menu, settings | yes | no | no | any restaurant |
+| Dashboard, orders, menu, team, settings | yes | no | no | any restaurant |
 | Kitchen display | yes | yes | no | by impersonation |
 | Rider app and rider page | no | no | own and unclaimed deliveries | by impersonation (web) |
 | Platform console, impersonation | no | no | no | yes |
@@ -80,7 +82,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api
 
 ### Seeded accounts
 
-The seeder creates two restaurants with recent orders. Every account uses the password in `SEED_USER_PASSWORD` in `backend/.env`.
+The seeder creates two restaurants, each with 60 days of past orders and 9 live ones. Every account uses the password in `SEED_USER_PASSWORD` in `backend/.env`.
 
 | Role | Burger Lab | Artisan Roasters |
 | --- | --- | --- |

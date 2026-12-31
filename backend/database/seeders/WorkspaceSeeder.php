@@ -22,8 +22,7 @@ use Random\Randomizer;
 
 /**
  * Initial data: 2 restaurants, each with 2 branches, 3 staff accounts, 15 menu
- * items, two weeks of order history and 4 live orders on the kitchen display,
- * plus 1 platform super admin.
+ * items, 60 days of order history and 9 live orders, plus 1 platform super admin.
  *
  * Runs in production images, so it must not use Faker (a dev dependency).
  * Randomness is seeded for repeatable data and orders are bulk-inserted to
@@ -31,15 +30,45 @@ use Random\Randomizer;
  */
 class WorkspaceSeeder extends Seeder
 {
-    /** Orders in the last 7 days. */
-    private const HISTORICAL_ORDERS = 40;
+    /** Covers the longest dashboard period (30 days) and the one it is compared with. */
+    private const HISTORY_DAYS = 60;
 
-    /** Orders in the week before that, so dashboards have a trend to show. */
-    private const PREVIOUS_PERIOD_ORDERS = 36;
+    /** How much quieter each day further back is, so the trends point upwards. */
+    private const DAILY_GROWTH = 0.004;
+
+    /**
+     * In-flight orders: type, then how many minutes ago each was placed, started,
+     * ready and picked up. Multiplied by the restaurant's kitchen_pace.
+     */
+    private const LIVE_ORDERS = [
+        ['pickup', 1],
+        ['delivery', 3],
+        ['dine_in', 4],
+        ['delivery', 9, 7],
+        ['dine_in', 12, 9],
+        ['pickup', 20, 16],
+        ['delivery', 22, 19, 4],
+        ['pickup', 18, 15, 2],
+        ['delivery', 34, 31, 19, 11],
+    ];
 
     private const ORDER_NUMBER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
     private Randomizer $random;
+
+    /**
+     * How often each menu item is ordered, so some dishes sell better than others.
+     *
+     * @var array<int, int>
+     */
+    private array $demand = [];
+
+    /**
+     * The restaurant's main category. Every order has something from it.
+     *
+     * @var array<int, int>
+     */
+    private array $mains = [];
 
     private string $passwordHash;
 
@@ -51,6 +80,10 @@ class WorkspaceSeeder extends Seeder
         'Sophia Nguyen', 'Mason Rivera', 'Amelia Clarke', 'Lucas Kim', 'Mia Hughes', 'James O\'Connor',
         'Harper Diaz', 'Benjamin Shah', 'Ella Foster', 'Henry Walsh', 'Grace Ibrahim', 'Jack Turner',
         'Chloe Martin', 'Oscar Lewis', 'Zoe Campbell', 'Leo Fischer', 'Aria Gupta', 'Theo Ward',
+        'Priya Sharma', 'Daniel Okoye', 'Hana Suzuki', 'Mateo Alvarez', 'Ruby Collins', 'Yusuf Demir',
+        'Nina Petrova', 'Caleb Morgan', 'Fatima Noor', 'Owen Gallagher', 'Lena Hoffmann', 'Samuel Reed',
+        'Imani Johnson', 'Felix Laurent', 'Tara Singh', 'Miles Cooper', 'Elena Ricci', 'Adam Kowalski',
+        'Jade Whitaker', 'Omar Haddad', 'Sienna Blake', 'Victor Mendes', 'Alice Hartley', 'Kai Anders',
     ];
 
     public function run(): void
@@ -119,6 +152,7 @@ class WorkspaceSeeder extends Seeder
         ]);
 
         $menuItems = collect();
+        $this->demand = [];
 
         foreach ($blueprint['menu'] as $sortOrder => $category) {
             $categoryModel = Category::query()->create([
@@ -141,6 +175,12 @@ class WorkspaceSeeder extends Seeder
                     'prep_time_mins' => $item['prep'],
                     'sort_order' => $itemOrder,
                 ]));
+
+                $this->demand[] = $category['demand'] * max(1, 8 - 2 * $itemOrder);
+            }
+
+            if ($sortOrder === 0) {
+                $this->mains = $this->demand;
             }
         }
 
@@ -158,23 +198,29 @@ class WorkspaceSeeder extends Seeder
         $now = now()->utc()->startOfMinute();
         $orders = [];
 
-        for ($i = 0; $i < self::HISTORICAL_ORDERS; $i++) {
-            $orders[] = $this->historicalOrder($tenant, $branches, $menuItems, $blueprint, $now, $i, $i % 7, $staff['rider']->id);
+        for ($daysAgo = self::HISTORY_DAYS - 1; $daysAgo >= 0; $daysAgo--) {
+            $weekday = $now->copy()->setTimezone($tenant->timezone)->subDays($daysAgo)->dayOfWeekIso;
+            $count = (int) round($blueprint['orders_per_weekday'][$weekday] * (1 - $daysAgo * self::DAILY_GROWTH));
+
+            for ($i = 0; $i < $count; $i++) {
+                $orders[] = $this->historicalOrder($tenant, $branches, $menuItems, $blueprint, $now, $daysAgo, $staff['rider']->id);
+            }
         }
 
-        foreach ([[2, null], [5, null], [9, 7], [16, 14]] as $index => [$placedMinsAgo, $startedMinsAgo]) {
-            $orders[] = $this->liveOrder($tenant, $branches, $menuItems, $blueprint, $now, $index, $placedMinsAgo, $startedMinsAgo);
+        $customers = $this->random->shuffleArray($this->customerNames);
+
+        foreach (self::LIVE_ORDERS as $index => $stages) {
+            $orders[] = $this->liveOrder($tenant, $branches, $menuItems, $blueprint, $now, $index, $stages, $staff['rider']->id, $customers[$index]);
         }
 
-        for ($i = 0; $i < self::PREVIOUS_PERIOD_ORDERS; $i++) {
-            $orders[] = $this->historicalOrder($tenant, $branches, $menuItems, $blueprint, $now, $i, 8 + $i % 6, $staff['rider']->id);
+        // In the order they were placed, as if they had come in one by one.
+        $orders = collect($orders)->filter()->sortBy('row.created_at')->values()->all();
+
+        foreach (array_chunk($orders, 200) as $chunk) {
+            DB::table('orders')->insert(array_column($chunk, 'row'));
         }
 
-        DB::table('orders')->insert(array_map(fn (array $order): array => $order['row'], $orders));
-
-        $ids = DB::table('orders')
-            ->whereIn('order_number', array_map(fn (array $order): string => $order['row']['order_number'], $orders))
-            ->pluck('id', 'order_number');
+        $ids = DB::table('orders')->where('tenant_id', $tenant->id)->pluck('id', 'order_number');
 
         $items = [];
         $logs = [];
@@ -201,37 +247,38 @@ class WorkspaceSeeder extends Seeder
     }
 
     /**
-     * A completed (or cancelled) order placed during a realistic trading hour.
+     * A completed (or cancelled) order placed during a realistic trading hour, or
+     * null when that hour has yet to come today.
      *
      * @param  Collection<int, Branch>  $branches
      * @param  Collection<int, MenuItem>  $menuItems
      * @param  array<string, mixed>  $blueprint
-     * @return array{row: array<string, mixed>, items: list<array<string, mixed>>}
+     * @return array{row: array<string, mixed>, items: list<array<string, mixed>>}|null
      */
-    private function historicalOrder(Tenant $tenant, Collection $branches, Collection $menuItems, array $blueprint, Carbon $now, int $index, int $daysAgo, int $riderId): array
+    private function historicalOrder(Tenant $tenant, Collection $branches, Collection $menuItems, array $blueprint, Carbon $now, int $daysAgo, int $riderId): ?array
     {
         $hour = $this->weighted($blueprint['peak_hours']);
         $placedAt = $now->copy()->setTimezone($tenant->timezone)->subDays($daysAgo)
-            ->setTime($hour, $this->random->getInt(0, 59))
+            ->setTime($hour, $this->random->getInt(0, 59), $this->random->getInt(0, 59))
             ->utc();
 
         if ($placedAt->gt($now->copy()->subMinutes(90))) {
-            $placedAt->subDay();
+            return null;
         }
 
         $type = OrderType::from($this->weighted($blueprint['order_types']));
-        $cancelled = $index % 10 === 7;
+        $cancelled = $this->random->getInt(1, 25) === 1;
 
         $order = $this->buildOrder($tenant, $branches, $menuItems, $type, $placedAt);
         $row = $order['row'];
         $prep = $row['estimated_prep_mins'];
 
-        $preparingAt = $placedAt->copy()->addMinutes($this->random->getInt(1, 4));
-        $readyAt = $preparingAt->copy()->addMinutes(max(1, $prep + $this->random->getInt(-2, 5)));
+        $preparingAt = $this->later($placedAt, 1, 4);
+        $readyAt = $this->later($preparingAt, max(1, $prep - 2), $prep + 4);
 
         if ($cancelled) {
             $row['status'] = OrderStatus::Cancelled->value;
-            $row['cancelled_at'] = $this->ts($placedAt->copy()->addMinutes($this->random->getInt(2, 8)));
+            $row['cancelled_at'] = $this->ts($this->later($placedAt, 2, 8));
             $row['updated_at'] = $row['cancelled_at'];
 
             return ['row' => $row, 'items' => $order['items']];
@@ -242,12 +289,12 @@ class WorkspaceSeeder extends Seeder
         $row['ready_at'] = $this->ts($readyAt);
 
         if ($type === OrderType::Delivery) {
-            $dispatchedAt = $readyAt->copy()->addMinutes($this->random->getInt(2, 6));
+            $dispatchedAt = $this->later($readyAt, 2, 6);
             $row['dispatched_at'] = $this->ts($dispatchedAt);
-            $row['delivered_at'] = $this->ts($dispatchedAt->copy()->addMinutes($this->random->getInt(9, 24)));
+            $row['delivered_at'] = $this->ts($this->later($dispatchedAt, 9, 24));
             $row['rider_id'] = $riderId;
         } else {
-            $row['delivered_at'] = $this->ts($readyAt->copy()->addMinutes($this->random->getInt(1, 6)));
+            $row['delivered_at'] = $this->ts($this->later($readyAt, 1, 6));
         }
 
         $row['updated_at'] = $row['delivered_at'];
@@ -256,40 +303,47 @@ class WorkspaceSeeder extends Seeder
     }
 
     /**
-     * An in-flight order so the KDS has work on it right after seeding.
+     * An in-flight order, so the kitchen and the rider have work right after seeding.
      *
      * @param  Collection<int, Branch>  $branches
      * @param  Collection<int, MenuItem>  $menuItems
      * @param  array<string, mixed>  $blueprint
+     * @param  list<string|int>  $stages  One of LIVE_ORDERS
      * @return array{row: array<string, mixed>, items: list<array<string, mixed>>}
      */
-    private function liveOrder(Tenant $tenant, Collection $branches, Collection $menuItems, array $blueprint, Carbon $now, int $index, int $placedMinsAgo, ?int $startedMinsAgo): array
+    private function liveOrder(Tenant $tenant, Collection $branches, Collection $menuItems, array $blueprint, Carbon $now, int $index, array $stages, int $riderId, string $customer): array
     {
-        $type = OrderType::from($this->weighted($blueprint['order_types']));
-        $placedAt = $now->copy()->subMinutes($placedMinsAgo);
-        $order = $this->buildOrder($tenant, $branches, $menuItems, $type, $placedAt, $branches[$index % $branches->count()]);
+        $type = OrderType::from(array_shift($stages));
+        $seconds = $this->random->getInt(0, 59);
+        $times = array_map(fn (int $minsAgo): Carbon => $now->copy()->subMinutes(max(1, (int) round($minsAgo * $blueprint['kitchen_pace'])))->subSeconds($seconds), $stages);
+        $order = $this->buildOrder($tenant, $branches, $menuItems, $type, array_shift($times), $branches[$index % $branches->count()], $customer);
 
-        if ($startedMinsAgo !== null) {
-            $order['row']['status'] = OrderStatus::Preparing->value;
-            $order['row']['preparing_started_at'] = $this->ts($now->copy()->subMinutes($startedMinsAgo));
-            $order['row']['updated_at'] = $order['row']['preparing_started_at'];
+        foreach ($times as $stage => $at) {
+            $status = [OrderStatus::Preparing, OrderStatus::Ready, OrderStatus::Dispatched][$stage];
+
+            $order['row']['status'] = $status->value;
+            $order['row'][$status->timestampColumn()] = $this->ts($at);
+            $order['row']['updated_at'] = $this->ts($at);
+        }
+
+        if ($order['row']['status'] === OrderStatus::Dispatched->value) {
+            $order['row']['rider_id'] = $riderId;
         }
 
         return $order;
     }
 
     /**
-     * Pick 1-4 menu lines with valid modifiers and price the order like PlaceOrder does.
+     * Pick 1-4 menu lines with valid modifiers and price the order like CheckoutService does.
      *
      * @param  Collection<int, Branch>  $branches
      * @param  Collection<int, MenuItem>  $menuItems
      * @return array{row: array<string, mixed>, items: list<array<string, mixed>>}
      */
-    private function buildOrder(Tenant $tenant, Collection $branches, Collection $menuItems, OrderType $type, Carbon $placedAt, ?Branch $branch = null): array
+    private function buildOrder(Tenant $tenant, Collection $branches, Collection $menuItems, OrderType $type, Carbon $placedAt, ?Branch $branch = null, ?string $customer = null): array
     {
-        $branch ??= $branches[$this->random->getInt(0, $branches->count() - 1)];
-        $lineCount = $this->weighted([1 => 30, 2 => 40, 3 => 20, 4 => 10]);
-        $picked = $this->random->pickArrayKeys($menuItems->all(), $lineCount);
+        $branch ??= $branches[$this->weighted([0 => 58, 1 => 42])];
+        $picked = $this->pickItems($this->weighted([1 => 30, 2 => 40, 3 => 20, 4 => 10]));
         $items = [];
         $subtotalCents = 0;
         $prep = 1;
@@ -319,7 +373,7 @@ class WorkspaceSeeder extends Seeder
 
         $taxCents = (int) round($subtotalCents * ((float) $tenant->tax_rate) / 100);
         $deliveryCents = $type === OrderType::Delivery ? (int) round(((float) $tenant->delivery_fee) * 100) : 0;
-        $customer = $this->customerNames[$this->random->getInt(0, count($this->customerNames) - 1)];
+        $customer ??= $this->customerNames[$this->random->getInt(0, count($this->customerNames) - 1)];
 
         return [
             'row' => [
@@ -336,7 +390,9 @@ class WorkspaceSeeder extends Seeder
                     ? ['Bedford Ave, Brooklyn, NY', 'Spring St, New York, NY', 'Grand St, Brooklyn, NY', 'Prince St, New York, NY']
                     : ['Curtain Rd, London EC2A', 'Redchurch St, London E2', 'Union St, London SE1', 'Great Eastern St, London EC2A']) : null,
                 'table_number' => $type === OrderType::DineIn ? (string) $this->random->getInt(1, 18) : null,
-                'notes' => $this->random->getInt(1, 6) === 1 ? $this->pick(['Ring the bell please', 'No cutlery', 'Allergy: sesame', 'Extra napkins']) : null,
+                'notes' => $this->random->getInt(1, 6) === 1 ? $this->pick($type === OrderType::Delivery
+                    ? ['Ring the bell please', 'No cutlery needed', 'Allergy: sesame', 'Leave it at the front desk']
+                    : ['Allergy: sesame', 'Extra napkins please', 'No onions, please']) : null,
                 'subtotal' => $subtotalCents / 100,
                 'tax' => $taxCents / 100,
                 'delivery_fee' => $deliveryCents / 100,
@@ -352,6 +408,22 @@ class WorkspaceSeeder extends Seeder
             ],
             'items' => $items,
         ];
+    }
+
+    /**
+     * Keys of $count different menu items, starting with a main.
+     *
+     * @return list<int>
+     */
+    private function pickItems(int $count): array
+    {
+        $picked = [$this->weighted($this->mains)];
+
+        while (count($picked) < $count) {
+            $picked[] = $this->weighted(array_diff_key($this->demand, array_flip($picked)));
+        }
+
+        return $picked;
     }
 
     /**
@@ -460,6 +532,14 @@ class WorkspaceSeeder extends Seeder
         return $values[$this->random->getInt(0, count($values) - 1)];
     }
 
+    /**
+     * Some seconds into one of the minutes between $minMins and $maxMins later.
+     */
+    private function later(Carbon $time, int $minMins, int $maxMins): Carbon
+    {
+        return $time->copy()->addSeconds($this->random->getInt($minMins * 60, $maxMins * 60 + 59));
+    }
+
     private function ts(Carbon $time): string
     {
         return $time->copy()->utc()->format('Y-m-d H:i:s');
@@ -476,7 +556,7 @@ class WorkspaceSeeder extends Seeder
     private function tenantBlueprints(): array
     {
         $patty = ['group' => 'Patty', 'required' => true, 'max' => 1, 'options' => [
-            ['name' => 'Single', 'price' => 0], ['name' => 'Double', 'price' => 3.50], ['name' => 'Plant-based', 'price' => 1.00],
+            ['name' => 'Beef', 'price' => 0], ['name' => 'Extra patty', 'price' => 3.50], ['name' => 'Plant-based', 'price' => 1.00],
         ]];
         $burgerExtras = ['group' => 'Extras', 'required' => false, 'max' => 3, 'options' => [
             ['name' => 'Smoked bacon', 'price' => 1.50], ['name' => 'Extra cheese', 'price' => 1.00],
@@ -530,9 +610,11 @@ class WorkspaceSeeder extends Seeder
                     'rider' => ['name' => 'Leo Martins', 'phone' => '+1 212 555 0103'],
                 ],
                 'order_types' => ['delivery' => 50, 'pickup' => 30, 'dine_in' => 20],
+                'orders_per_weekday' => [1 => 18, 2 => 19, 3 => 21, 4 => 24, 5 => 33, 6 => 36, 7 => 28],
+                'kitchen_pace' => 1,
                 'peak_hours' => [11 => 6, 12 => 16, 13 => 14, 14 => 5, 15 => 2, 16 => 3, 17 => 6, 18 => 14, 19 => 17, 20 => 11, 21 => 5],
                 'menu' => [
-                    ['name' => 'Burgers', 'modifiers' => $burgerModifiers, 'items' => [
+                    ['name' => 'Burgers', 'demand' => 1, 'modifiers' => $burgerModifiers, 'items' => [
                         ['name' => 'Lab Classic Smash', 'price' => 11.50, 'prep' => 9, 'image' => '1568901346375-23c9450c58cd', 'description' => 'Two smashed chuck patties, American cheese, house pickles and Lab sauce on a potato bun.'],
                         ['name' => 'Bacon Stack Double', 'price' => 14.90, 'prep' => 11, 'image' => '1553979459-d2229ba7433b', 'description' => 'Double patty, crispy maple bacon, cheddar and caramelised onions.'],
                         ['name' => 'Garden Fresh Cheeseburger', 'price' => 12.50, 'prep' => 9, 'image' => '1571091718767-18b5b1457add', 'description' => 'Sesame bun, beef patty, Swiss cheese, heirloom tomato, crisp lettuce and red onion.'],
@@ -545,24 +627,24 @@ class WorkspaceSeeder extends Seeder
                             ]],
                         ]],
                     ]],
-                    ['name' => 'Sides', 'items' => [
+                    ['name' => 'Sides', 'demand' => 4, 'items' => [
                         ['name' => 'Truffle Parmesan Fries', 'price' => 6.50, 'prep' => 6, 'image' => '1573080496219-bb080dd4f877', 'description' => 'Hand-cut fries tossed in truffle oil, parmesan and parsley.', 'modifiers' => $fryModifiers],
                         ['name' => 'Skinny Fries', 'price' => 4.50, 'prep' => 5, 'image' => '1630384060421-cb20d0e0649d', 'description' => 'Crispy shoestring fries with sea salt.', 'modifiers' => $fryModifiers],
                         ['name' => 'Beer-Battered Onion Rings', 'price' => 5.90, 'prep' => 7, 'image' => '1639024471283-03518883512d', 'description' => 'Thick-cut sweet onions in a golden lager batter.'],
                     ]],
-                    ['name' => 'Chicken', 'items' => [
+                    ['name' => 'Chicken', 'demand' => 2, 'items' => [
                         ['name' => 'Buffalo Wings (8 pc)', 'price' => 10.90, 'prep' => 12, 'image' => '1567620832903-9fc6debc209f', 'description' => 'Crispy wings tossed in your choice of sauce, with celery sticks.', 'modifiers' => $wingSauce],
                         ['name' => 'Hot Honey Wings (8 pc)', 'price' => 11.50, 'prep' => 12, 'image' => '1608039755401-742074f0548d', 'description' => 'Chilli-infused honey glaze, sesame and spring onion.'],
                         ['name' => 'Crispy Chicken Tenders', 'price' => 9.90, 'prep' => 10, 'image' => '1626082927389-6cd097cdc6ec', 'description' => 'Buttermilk-brined tenders with honey mustard.'],
                     ]],
-                    ['name' => 'Bowls', 'items' => [
+                    ['name' => 'Bowls', 'demand' => 1, 'items' => [
                         ['name' => 'Lab Power Bowl', 'price' => 11.90, 'prep' => 7, 'image' => '1512621776951-a57141f2eefd', 'description' => 'Avocado, roasted chickpeas, sweet potato, cherry tomatoes and greens with tahini.', 'modifiers' => [
                             ['group' => 'Protein', 'required' => false, 'max' => 1, 'options' => [
                                 ['name' => 'Grilled chicken', 'price' => 3.00], ['name' => 'Halloumi', 'price' => 3.00],
                             ]],
                         ]],
                     ]],
-                    ['name' => 'Shakes & Drinks', 'items' => [
+                    ['name' => 'Shakes & Drinks', 'demand' => 3, 'items' => [
                         ['name' => 'Oreo Cookie Shake', 'price' => 6.90, 'prep' => 4, 'image' => '1572490122747-3968b75cc699', 'description' => 'Vanilla custard shake blended with Oreo cookies and whipped cream.'],
                         ['name' => 'House Pink Lemonade', 'price' => 3.90, 'prep' => 2, 'image' => '1497534446932-c925b458314e', 'description' => 'Fresh-squeezed lemons, raspberry and mint.'],
                     ]],
@@ -591,9 +673,11 @@ class WorkspaceSeeder extends Seeder
                     'rider' => ['name' => 'Sam Okafor', 'phone' => '+44 7700 900103'],
                 ],
                 'order_types' => ['pickup' => 50, 'dine_in' => 35, 'delivery' => 15],
+                'orders_per_weekday' => [1 => 30, 2 => 31, 3 => 32, 4 => 33, 5 => 36, 6 => 40, 7 => 26],
+                'kitchen_pace' => 0.4,
                 'peak_hours' => [7 => 12, 8 => 18, 9 => 14, 10 => 8, 11 => 6, 12 => 9, 13 => 8, 14 => 5, 15 => 7, 16 => 4],
                 'menu' => [
-                    ['name' => 'Espresso Bar', 'modifiers' => $coffeeModifiers, 'items' => [
+                    ['name' => 'Espresso Bar', 'demand' => 2, 'modifiers' => $coffeeModifiers, 'items' => [
                         ['name' => 'Cappuccino', 'price' => 3.60, 'prep' => 3, 'image' => '1572442388796-11668a67e53d', 'description' => 'Double shot of our seasonal espresso with velvety foamed milk.'],
                         ['name' => 'Flat White', 'price' => 3.70, 'prep' => 3, 'image' => '1541167760496-1628856ab772', 'description' => 'Ristretto double shot with silky microfoam.'],
                         ['name' => 'Caffè Latte', 'price' => 3.80, 'prep' => 3, 'image' => '1509042239860-f550ce710b93', 'description' => 'Smooth espresso with steamed milk and a thin layer of foam.'],
@@ -605,11 +689,11 @@ class WorkspaceSeeder extends Seeder
                         ['name' => 'Ceremonial Matcha Latte', 'price' => 4.20, 'prep' => 4, 'image' => '1515823064-d6e0c04616a7', 'description' => 'Stone-ground Uji matcha whisked to order.'],
                         ['name' => 'Chamomile Loose Leaf Tea', 'price' => 2.80, 'prep' => 2, 'image' => '1576092768241-dec231879fc3', 'description' => 'Whole chamomile flowers, steeped for four minutes.', 'modifiers' => []],
                     ]],
-                    ['name' => 'Cold Drinks', 'modifiers' => $coffeeModifiers, 'items' => [
+                    ['name' => 'Cold Drinks', 'demand' => 1, 'modifiers' => $coffeeModifiers, 'items' => [
                         ['name' => 'Iced Latte', 'price' => 4.10, 'prep' => 2, 'image' => '1461023058943-07fcbe16d735', 'description' => 'Espresso poured over ice and cold milk.'],
                         ['name' => 'Iced Mocha', 'price' => 4.40, 'prep' => 3, 'image' => '1517701604599-bb29b565090c', 'description' => 'Single-origin cacao, espresso and milk over ice.'],
                     ]],
-                    ['name' => 'Bakery', 'items' => [
+                    ['name' => 'Bakery', 'demand' => 4, 'items' => [
                         ['name' => 'Butter Croissant', 'price' => 2.90, 'prep' => 2, 'image' => '1555507036-ab1f4038808a', 'description' => 'Laminated with French butter, baked every morning.', 'modifiers' => [
                             ['group' => 'Serve', 'required' => false, 'max' => 1, 'options' => [
                                 ['name' => 'Warmed', 'price' => 0], ['name' => 'With jam & butter', 'price' => 0.80],
@@ -619,7 +703,7 @@ class WorkspaceSeeder extends Seeder
                         ['name' => 'Fudge Brownie', 'price' => 3.20, 'prep' => 1, 'image' => '1606313564200-e75d5e30476c', 'description' => 'Dense, gooey and made with brown butter.'],
                         ['name' => 'Strawberry Yogurt Pot', 'price' => 3.50, 'prep' => 1, 'image' => '1488477181946-6428a0291777', 'description' => 'Greek yogurt, strawberry compote and honey granola.'],
                     ]],
-                    ['name' => 'Breakfast', 'items' => [
+                    ['name' => 'Breakfast', 'demand' => 2, 'items' => [
                         ['name' => 'Avocado & Egg Sourdough', 'price' => 7.90, 'prep' => 8, 'image' => '1525351484163-7529414344d8', 'description' => 'Smashed avocado, fried free-range egg and chilli on toasted sourdough.', 'modifiers' => [
                             ['group' => 'Egg', 'required' => true, 'max' => 1, 'options' => [
                                 ['name' => 'Fried', 'price' => 0], ['name' => 'Poached', 'price' => 0], ['name' => 'No egg', 'price' => -1.00],
@@ -629,7 +713,7 @@ class WorkspaceSeeder extends Seeder
                             ]],
                         ]],
                     ]],
-                    ['name' => 'Retail', 'items' => [
+                    ['name' => 'Retail', 'demand' => 1, 'items' => [
                         ['name' => 'Country Sourdough Loaf', 'price' => 5.50, 'prep' => 1, 'image' => '1509440159596-0249088772ff', 'description' => '48-hour fermented loaf, baked in-house.'],
                         ['name' => 'House Espresso Blend 250g', 'price' => 9.50, 'prep' => 1, 'image' => '1497935586351-b67a49e012bf', 'description' => 'Brazil and Ethiopia blend: milk chocolate, cherry and hazelnut.', 'modifiers' => [
                             ['group' => 'Grind', 'required' => true, 'max' => 1, 'options' => [

@@ -42,7 +42,7 @@ class OrderDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(
           '#${order.orderNumber}',
-          style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700),
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: RefreshIndicator(

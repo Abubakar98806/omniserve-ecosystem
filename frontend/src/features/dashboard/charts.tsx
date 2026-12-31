@@ -26,8 +26,8 @@ function TooltipBox({ title, lines }: { title: string; lines: { label: string; v
 type DayRow = AnalyticsOverview['revenue_by_day'][number]
 type HourRow = AnalyticsOverview['peak_hours']['hours'][number]
 
-/** Revenue per day (single series, area with 2px line and crosshair tooltip). */
-export function RevenueTrendChart({ data, currency }: { data: DayRow[]; currency: string }) {
+/** Revenue per day as an area, over a dashed line for the same days one period earlier. The card's legend names both. */
+export function RevenueTrendChart({ data, currency, previousLabel }: { data: DayRow[]; currency: string; previousLabel: string }) {
   return (
     <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 220 }}>
       <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -49,12 +49,14 @@ export function RevenueTrendChart({ data, currency }: { data: DayRow[]; currency
                 title={formatShortDate(row.date)}
                 lines={[
                   { label: 'Revenue', value: formatMoney(row.revenue, currency) },
+                  { label: previousLabel, value: formatMoney(row.previous_revenue, currency) },
                   { label: 'Orders', value: String(row.orders) },
                 ]}
               />
             ) : null
           }}
         />
+        <Area isAnimationActive={false} type="monotone" dataKey="previous_revenue" stroke={VIZ.previous} strokeWidth={2} strokeDasharray="4 4" fill="none" activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff' }} />
         <Area isAnimationActive={false} type="monotone" dataKey="revenue" stroke={VIZ.series1} strokeWidth={2} fill="url(#revenue-fill)" activeDot={{ r: 5, strokeWidth: 2, stroke: '#fff' }} />
       </AreaChart>
     </ResponsiveContainer>

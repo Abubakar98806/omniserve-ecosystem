@@ -17,7 +17,7 @@ interface TenantRepositoryInterface
     public function all(): Collection;
 
     /**
-     * By name, each with its users.
+     * By name, each with its active users.
      *
      * @return Collection<int, Tenant>
      */

@@ -115,23 +115,27 @@ export function LandingPage() {
 
       <main>
         <section className="border-b border-slate-200/80 bg-slate-50">
-          <div className="mx-auto max-w-6xl px-5 pt-16 pb-14 sm:pt-24 sm:pb-20">
-            <h1 className="max-w-4xl text-4xl leading-[1.08] font-bold tracking-[-0.035em] text-balance text-slate-900 sm:text-6xl">
-              The operating system for <span className="whitespace-nowrap">multi-branch</span> restaurants &amp; cafés
-            </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-slate-600">
-              Take orders on your own branded storefront, run them through a live kitchen display, and see every branch's numbers in one place.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link to="/register" className={buttonClass('brand', 'lg')}>
-                Get Started
-              </Link>
-              <Link to={`/store/${PARTNERS[0].slug}`} className={buttonClass('secondary', 'lg')}>
-                See a live storefront
-                <ArrowRight className="size-4" aria-hidden />
-              </Link>
+          <div className="mx-auto max-w-6xl px-5 pt-14 pb-14 sm:pt-20 sm:pb-20">
+            <div className="grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] lg:items-end">
+              <h1 className="max-w-4xl text-4xl leading-[1.08] font-bold tracking-[-0.035em] text-balance text-slate-900 sm:text-6xl">
+                The operating system for <span className="whitespace-nowrap">multi-branch</span> restaurants &amp; cafés
+              </h1>
+              <div className="lg:pb-1.5">
+                <p className="max-w-2xl text-lg leading-relaxed text-pretty text-slate-600">
+                  Take orders on your own branded storefront, run them through a live kitchen display, and see every branch's numbers in one place.
+                </p>
+                <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+                  <Link to="/register" className={buttonClass('brand', 'lg')}>
+                    Get Started
+                  </Link>
+                  <Link to={`/store/${PARTNERS[0].slug}`} className={buttonClass('secondary', 'lg')}>
+                    See a live storefront
+                    <ArrowRight className="size-4" aria-hidden />
+                  </Link>
+                </div>
+              </div>
             </div>
-            <div className="mt-14 sm:mt-16">
+            <div className="mt-12 sm:mt-14">
               <ProductPreview menu={menus[0].data} />
             </div>
           </div>

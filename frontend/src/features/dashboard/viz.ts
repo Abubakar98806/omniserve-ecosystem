@@ -7,6 +7,8 @@ export const VIZ = {
   series1: '#257de0',
   series1Muted: '#a9cbf2',
   series2: '#f47230',
+  /** The same measure one period earlier: neutral and dashed, so it stays context. */
+  previous: '#7c8ba1',
   grid: '#e2e8f0',
   axis: '#64748b',
   textPrimary: '#0f172a',

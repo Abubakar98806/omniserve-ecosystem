@@ -11,6 +11,7 @@ import type {
   MeResponse,
   MenuItem,
   NewMenuItem,
+  NewTeamMember,
   Order,
   OrderStatus,
   Paginated,
@@ -18,6 +19,7 @@ import type {
   RegisterPayload,
   RiderQueue,
   StorefrontMenu,
+  TeamMember,
   Tenant,
   TrackedOrder,
   WorkspacePatch,
@@ -158,6 +160,10 @@ export const api = {
 
   order: (auth: AuthContext, orderId: number) => request<{ data: Order }>({ url: `/orders/${orderId}` }, auth),
 
+  /** The matching orders as CSV text. */
+  exportOrders: (auth: AuthContext, params: Pick<OrdersParams, 'status' | 'branch_id' | 'search'>) =>
+    request<string>({ url: '/orders/export', params: clean(params) }, auth),
+
   menu: (auth: AuthContext) => request<{ data: Category[] }>({ url: '/menu' }, auth),
 
   updateMenuItem: (auth: AuthContext, itemId: number, body: Partial<Pick<MenuItem, 'is_available' | 'price' | 'prep_time_mins'>>) =>
@@ -169,6 +175,13 @@ export const api = {
 
   updateBranch: (auth: AuthContext, branchId: number, body: Partial<Pick<Branch, 'name' | 'address' | 'phone' | 'is_active'>>) =>
     request<{ data: Branch }>({ method: 'PATCH', url: `/branches/${branchId}`, data: body }, auth),
+
+  team: (auth: AuthContext) => request<{ data: TeamMember[] }>({ url: '/team' }, auth),
+
+  addTeamMember: (auth: AuthContext, body: NewTeamMember) => request<{ data: TeamMember }>({ method: 'POST', url: '/team', data: body }, auth),
+
+  updateTeamMember: (auth: AuthContext, memberId: number, body: Partial<Pick<TeamMember, 'name' | 'phone' | 'role' | 'is_active'>>) =>
+    request<{ data: TeamMember }>({ method: 'PATCH', url: `/team/${memberId}`, data: body }, auth),
 
   riderOrders: (auth: AuthContext) => request<RiderQueue>({ url: '/rider/orders' }, auth),
 

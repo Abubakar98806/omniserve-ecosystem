@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Bike, MapPin, Plus, ShoppingBag, Store, Utensils } from 'lucide-react'
+import { Bike, Flame, MapPin, Phone, Plus, Search, SearchX, ShoppingBag, Store, Utensils } from 'lucide-react'
 import { useReducer, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { cn } from '../../components/ui/cn'
@@ -79,13 +79,18 @@ function Storefront({ menu }: { menu: StorefrontMenu }) {
   const [activeItem, setActiveItem] = useState<MenuItem | null>(null)
   const [cartOpen, setCartOpen] = useState(false)
   const [customer, setCustomer] = useState(EMPTY_CUSTOMER)
+  const [search, setSearch] = useState('')
 
   const branchId = branchChoice ?? branches[0]?.id ?? null
   const branch = branches.find((candidate) => candidate.id === branchId)
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0)
   const totals = estimateTotals(lines, tenant, orderType)
   const categoriesWithItems = categories.filter((category) => category.items.length > 0)
-  const cover = categoriesWithItems.flatMap((category) => category.items).find((item) => item.image_url)?.image_url
+  const items = categoriesWithItems.flatMap((category) => category.items)
+  const covers = items.flatMap((item) => item.image_url ?? []).slice(0, 3)
+  const popular = new Set(menu.popular_item_ids)
+  const term = search.trim().toLowerCase()
+  const matches = term ? items.filter((item) => `${item.name} ${item.description ?? ''}`.toLowerCase().includes(term)) : null
   const optional = (value: string) => value.trim() || null
 
   const checkout = useMutation({
@@ -114,17 +119,31 @@ function Storefront({ menu }: { menu: StorefrontMenu }) {
     <div className="min-h-app">
       <StoreHeader tenant={tenant} cartCount={itemCount} onCart={() => setCartOpen(true)} />
 
-      <div className="relative h-56 overflow-hidden bg-brand sm:h-72">
-        {cover && <img src={cover.replace('w=800', 'w=1800')} alt="" className="absolute inset-0 size-full object-cover" />}
-        <div className="absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/35 to-slate-950/10" aria-hidden />
-        <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-7 text-white sm:px-6">
+      <div className="relative h-56 overflow-hidden bg-slate-950 sm:h-72">
+        {/* One dish on a phone; up to three side by side where there is room, so none is blown up. */}
+        <div className="absolute inset-y-0 right-0 flex w-full gap-px sm:w-3/4 lg:w-2/3">
+          {covers.map((image, index) => (
+            <img key={image} src={image} alt="" className={cn('h-full min-w-0 flex-1 object-cover', index > 0 && 'max-sm:hidden', index > 1 && 'max-lg:hidden')} />
+          ))}
+        </div>
+        <div className="absolute inset-0 bg-linear-to-t from-slate-950/85 to-slate-950/10 sm:hidden" aria-hidden />
+        <div className="absolute inset-y-0 right-0 w-3/4 bg-linear-to-r from-slate-950 to-transparent to-70% max-sm:hidden lg:w-2/3 lg:to-32%" aria-hidden />
+        <div className="relative mx-auto flex h-full max-w-7xl flex-col justify-end px-4 pb-7 text-white sm:justify-center sm:px-6 sm:pb-0">
           <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{tenant.name}</h1>
-          {branch?.address && (
-            <p className="mt-2 flex items-center gap-1.5 text-sm text-white/90">
-              <MapPin className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{branch.address}</span>
-            </p>
-          )}
+          <div className="mt-3 space-y-1.5 text-sm text-white/90">
+            {branch?.address && (
+              <p className="flex items-center gap-2">
+                <MapPin className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{branch.address}</span>
+              </p>
+            )}
+            {branch?.phone && (
+              <a href={`tel:${branch.phone.replace(/[^+\d]/g, '')}`} className="flex w-fit items-center gap-2 tabular-nums hover:text-white max-sm:hidden">
+                <Phone className="size-3.5 shrink-0" aria-hidden />
+                {branch.phone}
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
@@ -158,10 +177,23 @@ function Storefront({ menu }: { menu: StorefrontMenu }) {
             </Select>
           )}
           {orderType === 'delivery' && tenant.delivery_fee > 0 && <p className="text-sm text-slate-600 tabular-nums">{formatMoney(tenant.delivery_fee, tenant.currency)} delivery fee</p>}
+          {items.length > 0 && (
+            <label className="relative w-full sm:ml-auto sm:w-64">
+              <span className="sr-only">Search the menu</span>
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" aria-hidden />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search the menu"
+                className="h-10 w-full rounded-lg border border-slate-200/80 bg-white pr-3 pl-9 text-sm shadow-card transition outline-none placeholder:text-slate-400 hover:border-slate-300 focus:border-brand focus:ring-2 focus:ring-brand/20"
+              />
+            </label>
+          )}
         </div>
       </div>
 
-      {categoriesWithItems.length > 1 && (
+      {categoriesWithItems.length > 1 && !matches && (
         <nav className="sticky top-[calc(var(--bar-h)+4rem)] z-20 border-b border-slate-200/80 bg-white/90 backdrop-blur-lg" aria-label="Menu categories">
           <div className="scrollbar-thin mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 py-2 sm:px-4">
             {categoriesWithItems.map((category) => (
@@ -175,12 +207,23 @@ function Storefront({ menu }: { menu: StorefrontMenu }) {
 
       <main className="mx-auto max-w-7xl space-y-12 px-4 py-8 sm:px-6">
         {categoriesWithItems.length === 0 && <EmptyState icon={<Utensils className="size-6" />} title="The menu is being prepared" description={`${tenant.name} hasn't put anything on sale yet. Check back soon.`} />}
-        {categoriesWithItems.map((category) => (
+        {(matches ? [{ id: 0, slug: 'results', name: pluralize(matches.length, 'dish', 'dishes'), items: matches }] : categoriesWithItems).map((category) => (
           <section key={category.id} id={`cat-${category.slug}`} className="scroll-mt-40">
             <h2 className="text-2xl font-semibold tracking-tight text-slate-900">{category.name}</h2>
+            {category.items.length === 0 && (
+              <EmptyState
+                icon={<SearchX className="size-6" />}
+                title={`Nothing matches “${search.trim()}”`}
+                action={
+                  <button type="button" onClick={() => setSearch('')} className="text-sm font-semibold text-brand hover:underline">
+                    Show the whole menu
+                  </button>
+                }
+              />
+            )}
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {category.items.map((item) => (
-                <ItemCard key={item.id} item={item} currency={tenant.currency} onOpen={() => setActiveItem(item)} />
+                <ItemCard key={item.id} item={item} currency={tenant.currency} popular={popular.has(item.id)} onOpen={() => setActiveItem(item)} />
               ))}
             </div>
           </section>
@@ -233,16 +276,22 @@ function Storefront({ menu }: { menu: StorefrontMenu }) {
   )
 }
 
-function ItemCard({ item, currency, onOpen }: { item: MenuItem; currency: string; onOpen: () => void }) {
+function ItemCard({ item, currency, popular, onOpen }: { item: MenuItem; currency: string; popular: boolean; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="group flex flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white text-left shadow-card transition duration-200 hover:border-slate-300 hover:shadow-raised focus-visible:outline-2 focus-visible:outline-brand">
-      <div className="aspect-[16/10] w-full overflow-hidden bg-slate-100">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
         {item.image_url ? (
           <img src={item.image_url} alt="" loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-105" />
         ) : (
           <div className="grid size-full place-items-center text-slate-300">
             <Utensils className="size-8" aria-hidden />
           </div>
+        )}
+        {popular && (
+          <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 shadow-sm">
+            <Flame className="size-3.5 text-orange-600" aria-hidden />
+            Popular
+          </span>
         )}
       </div>
       <div className="flex flex-1 flex-col p-4">

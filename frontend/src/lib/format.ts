@@ -74,6 +74,16 @@ export function formatTime(iso: string | null | undefined, timeZone?: string): s
   return new Intl.DateTimeFormat(undefined, { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 }
 
+/** 30 Dec 2026, in the reader's own order. */
+export function formatDate(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat(undefined, { timeZone, dateStyle: 'medium' }).format(new Date(iso))
+}
+
+/** "America/New_York" as people say it: "New York time". */
+export function formatTimeZone(timeZone: string): string {
+  return `${timeZone.split('/').at(-1)!.replaceAll('_', ' ')} time`
+}
+
 export function formatShortDate(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
 

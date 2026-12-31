@@ -52,7 +52,6 @@ class OrderCard extends StatelessWidget {
                     child: Text(
                       '#${order.orderNumber}',
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontFamily: 'monospace',
                         fontWeight: FontWeight.w700,
                       ),
                     ),

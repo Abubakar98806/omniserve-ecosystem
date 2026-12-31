@@ -92,10 +92,8 @@ class OrderStatusTest extends TestCase
             ->assertJsonPath('data.status', 'dispatched')
             ->assertJsonPath('data.rider.id', $rider->id);
 
-        $this->getJson('/api/rider/orders')
-            ->assertOk()
-            ->assertJsonPath('meta.assigned_count', 1)
-            ->assertJsonPath('data.assigned.0.id', $order->id);
+        $assigned = $this->getJson('/api/rider/orders')->assertOk()->json('data.assigned');
+        $this->assertContains($order->id, array_column($assigned, 'id'));
 
         $otherRider = $this->staffUser('burger-lab', UserRole::Rider)->replicate();
         $otherRider->email = 'rider2@burger-lab.example';

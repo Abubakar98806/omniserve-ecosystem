@@ -8,7 +8,7 @@ export const PLANS: { id: Plan; name: string; price: number; branchLimit: number
     price: 29,
     branchLimit: 2,
     pitch: 'For a first location, or a second one on the way.',
-    features: ['Branded online storefront', 'Live kitchen display', 'Analytics and order audit log', 'Menu and modifier management', 'Rider queue'],
+    features: ['Branded online storefront', 'Live kitchen display', 'Analytics and order audit log', 'Menu and modifier management', 'Rider queue', 'Team accounts, receipts and CSV export'],
   },
   {
     id: 'pro',

@@ -20,6 +20,7 @@ import { OrdersTab } from './OrdersTab'
 import { OverviewTab } from './OverviewTab'
 import { SettingsTab } from './SettingsTab'
 import { Sidebar } from './Sidebar'
+import { TeamTab } from './TeamTab'
 import { PLATFORM_TABS, TAB_TITLES, WORKSPACE_TABS, type Tab } from './tabs'
 
 export default function DashboardPage() {
@@ -49,6 +50,8 @@ export default function DashboardPage() {
     queryFn: () => api.analytics(auth!, { days, branch_id: branchId }),
     enabled: Boolean(auth),
     refetchInterval: Math.max(stream.refetchInterval, 15_000),
+    // Another period or branch keeps the old numbers up while it loads. Another workspace never does.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === authKey(auth) ? previous : undefined),
   })
 
   const workspaces = useQuery({
@@ -97,7 +100,7 @@ export default function DashboardPage() {
                 )}
                 {tab === 'overview' && (
                   <Select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Period" className="min-w-0 flex-1">
-                    <option value={1}>Last 24 hours</option>
+                    <option value={1}>Today</option>
                     <option value={7}>Last 7 days</option>
                     <option value={14}>Last 14 days</option>
                     <option value={30}>Last 30 days</option>
@@ -112,7 +115,9 @@ export default function DashboardPage() {
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
           {tab === 'overview' &&
             (analytics.data ? (
-              <OverviewTab analytics={analytics.data} workspaces={workspaces.data?.data ?? []} onInspect={changeScope} />
+              <div className={cn('transition-opacity', analytics.isPlaceholderData && 'opacity-60')} aria-busy={analytics.isPlaceholderData}>
+                <OverviewTab analytics={analytics.data} workspaces={workspaces.data?.data ?? []} onInspect={changeScope} />
+              </div>
             ) : analytics.isError ? (
               <EmptyState
                 icon={<ServerCrash className="size-5" />}
@@ -133,6 +138,7 @@ export default function DashboardPage() {
             <OrdersTab auth={auth} branchId={branchId} currencyFor={currencyFor} tenantNameFor={tenantNameFor} timeZone={tenant?.timezone} refetchInterval={Math.max(stream.refetchInterval, 10_000)} />
           )}
           {tab === 'menu' && auth && tenant && <MenuTab auth={auth} tenant={tenant} />}
+          {tab === 'team' && auth && tenant && <TeamTab key={tenant.id} auth={auth} tenant={tenant} />}
           {tab === 'settings' && auth && tenant && <SettingsTab key={tenant.id} auth={auth} tenant={tenant} />}
           {tab === 'access' && auth && <AccessLogTab auth={auth} />}
         </main>

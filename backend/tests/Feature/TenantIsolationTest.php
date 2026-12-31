@@ -7,6 +7,7 @@ use App\Enums\UserRole;
 use App\Models\Order;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\InteractsWithWorkspaces;
 use Tests\TestCase;
 
@@ -66,11 +67,12 @@ class TenantIsolationTest extends TestCase
         try {
             $this->assertSame(0, Order::query()->count());
 
-            $context->set($this->tenant('burger-lab'));
-            $this->assertSame(80, Order::query()->count());
+            $tenant = $this->tenant('burger-lab');
+            $context->set($tenant);
+            $this->assertSame(DB::table('orders')->where('tenant_id', $tenant->id)->count(), Order::query()->count());
 
             $context->bypass();
-            $this->assertSame(160, Order::query()->count());
+            $this->assertSame(DB::table('orders')->count(), Order::query()->count());
         } finally {
             $context->clear();
             $context->enforce(false);

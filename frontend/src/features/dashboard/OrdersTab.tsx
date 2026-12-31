@@ -1,13 +1,16 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ClipboardList, Search } from 'lucide-react'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { ClipboardList, Download, Search } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
+import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { Select } from '../../components/ui/Select'
 import { Skeleton } from '../../components/ui/Spinner'
 import { api, authKey, type AuthContext } from '../../lib/api'
 import { formatMoney, formatTimestamp, STATUS_LABELS, TYPE_LABELS } from '../../lib/format'
+import { saveFile } from '../../lib/save-file'
 import type { OrderStatus } from '../../lib/types'
+import { useToast } from '../../state/toast-context'
 import { AuditDrawer } from './AuditDrawer'
 import { Pager } from './Pager'
 import { StatusBadge } from './StatusBadge'
@@ -29,6 +32,7 @@ export function OrdersTab({
   timeZone?: string
   refetchInterval: number
 }) {
+  const toast = useToast()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<OrderStatus | ''>('')
   const [page, setPage] = useState(1)
@@ -40,6 +44,13 @@ export function OrdersTab({
     queryFn: () => api.orders(auth, { branch_id: branchId, status, search: deferredSearch, page, per_page: 15 }),
     placeholderData: keepPreviousData,
     refetchInterval,
+  })
+
+  const download = useMutation({
+    mutationFn: () => api.exportOrders(auth, { branch_id: branchId, status, search: deferredSearch }),
+    // A byte order mark makes Excel read the file as UTF-8. The browser drops the one the API sends.
+    onSuccess: (csv) => saveFile(`${auth.tenantSlug ?? 'omniserve'}-orders-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8'),
+    onError: (error) => toast({ tone: 'error', title: "Couldn't export the orders", description: error.message }),
   })
 
   return (
@@ -78,6 +89,9 @@ export function OrdersTab({
               </option>
             ))}
           </Select>
+          <Button variant="secondary" loading={download.isPending} disabled={!query.data?.meta.total} onClick={() => download.mutate()} icon={<Download className="size-4" aria-hidden />}>
+            Export CSV
+          </Button>
         </div>
       </div>
 

@@ -20,6 +20,10 @@ use Illuminate\Support\Collection;
  * Owner dashboard metrics. A super admin who has not picked a tenant gets the
  * same metrics across every tenant plus SaaS-level figures (MRR, plans).
  *
+ * The window is whole days in the workspace's own time zone, today included. It
+ * is compared with the same number of days before it, up to the same time of day,
+ * so a morning is never measured against a full day.
+ *
  * Orders in the window are read once as plain rows and aggregated in PHP so
  * hour/day buckets respect each tenant's timezone on any SQL engine.
  */
@@ -46,7 +50,6 @@ class AnalyticsService
         $days = (int) ($filters['days'] ?? self::DEFAULT_DAYS);
         $branchId = $filters['branch_id'] ?? null;
         $now = now()->startOfSecond();
-        $since = $now->copy()->subDays($days);
         $crossTenant = $this->context->isBypassed();
         $tenant = $this->context->tenant();
 
@@ -55,11 +58,16 @@ class AnalyticsService
 
         $displayTimezone = $crossTenant ? 'UTC' : $tenant->timezone;
 
-        // The window plus the equally long one before it, for period-on-period trends.
-        [$rows, $previousRows] = $this->orders->reportRowsSince($since->copy()->subDays($days), $branchId)
+        $localNow = $now->copy()->setTimezone($displayTimezone);
+        $since = $localNow->copy()->startOfDay()->subDays($days - 1)->utc();
+        $previousSince = $localNow->copy()->startOfDay()->subDays($days * 2 - 1)->utc();
+        $previousUntil = $localNow->copy()->subDays($days)->utc();
+
+        [$rows, $earlierRows] = $this->orders->reportRowsSince($previousSince, $branchId)
             ->map(fn (object $row): object => $this->normaliseRow($row, $tenants))
             ->partition(fn (object $row): bool => $row->created_at->gte($since));
 
+        $previousRows = $earlierRows->filter(fn (object $row): bool => $row->created_at->lte($previousUntil));
         $revenueRows = $rows->where('status', '!==', OrderStatus::Cancelled->value);
 
         return [
@@ -78,7 +86,7 @@ class AnalyticsService
             'branches' => $this->branchBreakdown($revenueRows, $branchId),
             'prep_time' => $this->prepTimes($rows),
             'peak_hours' => $this->peakHours($revenueRows),
-            'revenue_by_day' => $this->revenueByDay($revenueRows, $since, $now, $displayTimezone),
+            'revenue_by_day' => $this->revenueByDay($revenueRows, $earlierRows, $since, $now, $displayTimezone, $days),
             'top_items' => $this->topItems($since, $branchId),
             'active_orders' => $this->activeOrders($branchId),
             'saas' => $crossTenant ? $this->saasMetrics($tenants, $revenueRows) : null,
@@ -225,25 +233,37 @@ class AnalyticsService
     }
 
     /**
+     * previous_revenue is that of the same day one period earlier, all of it.
+     *
      * @param  Collection<int, object>  $revenueRows
-     * @return list<array{date: string, orders: int, revenue: float}>
+     * @param  Collection<int, object>  $earlierRows
+     * @return list<array{date: string, orders: int, revenue: float, previous_revenue: float}>
      */
-    private function revenueByDay(Collection $revenueRows, Carbon $since, Carbon $now, string $timezone): array
+    private function revenueByDay(Collection $revenueRows, Collection $earlierRows, Carbon $since, Carbon $now, string $timezone, int $days): array
     {
-        $byDate = $revenueRows->groupBy(fn (object $row): string => $row->created_at->copy()->setTimezone($timezone)->toDateString());
+        $localDate = fn (object $row): string => $row->created_at->copy()->setTimezone($timezone)->toDateString();
+        $byDate = $revenueRows->groupBy($localDate);
+        $earlierByDate = $earlierRows->where('status', '!==', OrderStatus::Cancelled->value)->groupBy($localDate);
 
-        $days = [];
+        $result = [];
         $cursor = $since->copy()->setTimezone($timezone)->startOfDay();
         $end = $now->copy()->setTimezone($timezone)->startOfDay();
 
         while ($cursor->lte($end)) {
             $date = $cursor->toDateString();
             $rows = $byDate->get($date, collect());
-            $days[] = ['date' => $date, 'orders' => $rows->count(), 'revenue' => Money::fromCents($rows->sum('total_cents'))];
+            $earlierRowsOfDay = $earlierByDate->get($cursor->copy()->subDays($days)->toDateString(), collect());
+
+            $result[] = [
+                'date' => $date,
+                'orders' => $rows->count(),
+                'revenue' => Money::fromCents($rows->sum('total_cents')),
+                'previous_revenue' => Money::fromCents($earlierRowsOfDay->sum('total_cents')),
+            ];
             $cursor->addDay();
         }
 
-        return $days;
+        return $result;
     }
 
     /**

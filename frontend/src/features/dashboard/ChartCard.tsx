@@ -18,6 +18,7 @@ export function ChartCard<Row>({
   columns,
   rowKey,
   children,
+  legend,
   height = 260,
 }: {
   title: string
@@ -27,6 +28,7 @@ export function ChartCard<Row>({
   columns: TableColumn<Row>[]
   rowKey: (row: Row) => string | number
   children: ReactNode
+  legend?: { label: string; color: string; dashed?: boolean }[]
   height?: number
 }) {
   const [view, setView] = useState<'chart' | 'table'>('chart')
@@ -54,7 +56,17 @@ export function ChartCard<Row>({
           </div>
         }
       />
-      <div className="p-4 sm:p-5" style={{ height }}>
+      {legend && view === 'chart' && (
+        <ul className="flex flex-wrap gap-x-5 gap-y-1 px-5 pt-4 text-xs text-slate-600">
+          {legend.map((series) => (
+            <li key={series.label} className="flex items-center gap-2">
+              <span className={cn('w-4 border-t-2', series.dashed && 'border-dashed')} style={{ borderColor: series.color }} aria-hidden />
+              {series.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="p-4 sm:p-5" style={{ height: legend && view === 'chart' ? height - 32 : height }}>
         {view === 'chart' ? (
           children
         ) : (

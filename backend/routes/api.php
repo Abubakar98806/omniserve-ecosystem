@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\OrderStatusController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\RiderOrderController;
 use App\Http\Controllers\Api\StorefrontController;
+use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -89,6 +90,10 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:api'])->group(function ()
         ->middleware('role:owner')
         ->name('orders.index');
 
+    Route::get('/orders/export', [OrderController::class, 'export'])
+        ->middleware('role:owner')
+        ->name('orders.export');
+
     Route::get('/orders/{order}', [OrderController::class, 'show'])
         ->middleware('role:owner')
         ->whereNumber('order')
@@ -101,6 +106,19 @@ Route::middleware(['auth:sanctum', 'tenant', 'throttle:api'])->group(function ()
     Route::post('/menu-items', [MenuController::class, 'store'])
         ->middleware('role:owner')
         ->name('menu-items.store');
+
+    Route::get('/team', [TeamController::class, 'index'])
+        ->middleware('role:owner')
+        ->name('team.index');
+
+    Route::post('/team', [TeamController::class, 'store'])
+        ->middleware('role:owner')
+        ->name('team.store');
+
+    Route::patch('/team/{member}', [TeamController::class, 'update'])
+        ->middleware('role:owner')
+        ->whereNumber('member')
+        ->name('team.update');
 
     Route::patch('/workspace', [WorkspaceController::class, 'update'])
         ->middleware('role:owner')

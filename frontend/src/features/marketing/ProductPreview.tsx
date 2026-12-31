@@ -33,7 +33,9 @@ function sampleTickets(): Ticket[] {
 
   return [
     { id: 1, number: 'BL-7K2M', customer: 'Olivia Bennett', lines: [{ name: 'Bacon Stack Double', quantity: 2 }, { name: 'Skinny Fries', quantity: 1 }], stage: 'new', since: now - 48_000 },
+    { id: 4, number: 'BL-8RVW', customer: 'Priya Sharma', lines: [{ name: 'Triple Cheese Melt', quantity: 1 }], stage: 'new', since: now - 171_000 },
     { id: 2, number: 'BL-Q9XD', customer: 'Noah Patel', lines: [{ name: 'Buffalo Wings (8 pc)', quantity: 1 }, { name: 'House Pink Lemonade', quantity: 2 }], stage: 'cooking', since: now - 312_000 },
+    { id: 5, number: 'BL-3JNP', customer: 'Mateo Alvarez', lines: [{ name: 'Lab Combo Meal', quantity: 2 }], stage: 'cooking', since: now - 436_000 },
     { id: 3, number: 'BL-4HTC', customer: 'Isla Murphy', lines: [{ name: 'Lab Power Bowl', quantity: 1 }], stage: 'ready', since: now - 95_000 },
   ]
 }
@@ -53,7 +55,7 @@ export function ProductPreview({ menu }: { menu?: StorefrontMenu }) {
 
   const place = () => {
     const lines = MENU.flatMap((item, index) => (cart[index] > 0 ? [{ name: item.name, quantity: cart[index] }] : []))
-    const id = 4 + placed
+    const id = 6 + placed
     setTickets((current) => [{ id, number: `BL-YOU${placed + 1}`, customer: 'You', lines, stage: 'new', since: Date.now() }, ...current])
     setPlaced(placed + 1)
     setRevenue((current) => current + total)

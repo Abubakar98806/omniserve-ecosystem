@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { cn } from '../../components/ui/cn'
 import { formatMoney, formatPriceDelta } from '../../lib/format'
-import type { MenuItem, SelectedModifier } from '../../lib/types'
+import type { MenuItem, ModifierGroup, SelectedModifier } from '../../lib/types'
 import { groupMax, modifierErrors, toSelectedModifiers, unitPrice } from './cart'
 
 interface Props {
@@ -26,11 +26,12 @@ export function ItemModal({ item, currency, onAdd }: Props) {
   const valid = Object.keys(errors).length === 0
   const total = unitPrice(item, modifiers) * quantity
 
-  const toggle = (groupName: string, option: string, max: number) => {
+  const toggle = ({ group: groupName, required }: ModifierGroup, option: string, max: number) => {
     setSelected((current) => {
       const chosen = current[groupName] ?? []
       if (max === 1) {
-        return { ...current, [groupName]: chosen[0] === option ? [] : [option] }
+        // Tapping the chosen option again clears it, unless the dish needs one.
+        return { ...current, [groupName]: chosen[0] === option && !required ? [] : [option] }
       }
       if (chosen.includes(option)) {
         return { ...current, [groupName]: chosen.filter((name) => name !== option) }
@@ -92,7 +93,7 @@ export function ItemModal({ item, currency, onAdd }: Props) {
                         role={max === 1 ? 'radio' : 'checkbox'}
                         aria-checked={isOn}
                         disabled={disabled}
-                        onClick={() => toggle(group.group, option.name, max)}
+                        onClick={() => toggle(group, option.name, max)}
                         className={cn('flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition', isOn ? 'bg-brand/5' : 'hover:bg-slate-50', disabled && 'cursor-not-allowed opacity-40')}
                       >
                         <span

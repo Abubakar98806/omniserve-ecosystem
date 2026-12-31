@@ -19,11 +19,11 @@ class KdsTest extends TestCase
 
         $this->getJson('/api/kds/orders')
             ->assertOk()
-            ->assertJsonPath('meta.counts', ['pending' => 2, 'preparing' => 2, 'ready' => 0])
-            ->assertJsonPath('meta.total', 4)
-            ->assertJsonCount(2, 'data.pending')
-            ->assertJsonCount(2, 'data.preparing')
-            ->assertJsonCount(0, 'data.ready')
+            ->assertJsonPath('meta.counts', ['pending' => 3, 'preparing' => 3, 'ready' => 2])
+            ->assertJsonPath('meta.total', 8)
+            ->assertJsonCount(3, 'data.pending')
+            ->assertJsonCount(3, 'data.preparing')
+            ->assertJsonCount(2, 'data.ready')
             ->assertJsonStructure([
                 'data' => ['pending' => [['id', 'order_number', 'status', 'items', 'branch', 'timer' => [
                     'stage_elapsed_seconds', 'total_elapsed_seconds', 'target_seconds', 'is_late',

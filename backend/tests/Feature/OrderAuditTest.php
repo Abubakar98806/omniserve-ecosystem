@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
 use App\Enums\UserRole;
+use App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithWorkspaces;
 use Tests\TestCase;
@@ -21,7 +22,7 @@ class OrderAuditTest extends TestCase
         $response = $this->getJson('/api/orders?per_page=10')
             ->assertOk()
             ->assertJsonCount(10, 'data')
-            ->assertJsonPath('meta.total', 80)
+            ->assertJsonPath('meta.total', $this->countOrders('burger-lab'))
             ->assertJsonStructure(['data' => [['id', 'order_number', 'status', 'totals', 'branch', 'items']], 'links', 'meta']);
 
         $placed = collect($response->json('data'))->pluck('timeline.placed_at');
@@ -35,7 +36,7 @@ class OrderAuditTest extends TestCase
 
         $this->getJson('/api/orders?status=cancelled')
             ->assertOk()
-            ->assertJsonPath('meta.total', 7);
+            ->assertJsonPath('meta.total', $this->countOrders('burger-lab', OrderStatus::Cancelled));
 
         $this->getJson('/api/orders?search='.$order->order_number)
             ->assertOk()
@@ -82,5 +83,13 @@ class OrderAuditTest extends TestCase
 
         $this->actingAsStaff('burger-lab', UserRole::Kitchen);
         $this->getJson('/api/orders')->assertForbidden();
+    }
+
+    private function countOrders(string $slug, ?OrderStatus $status = null): int
+    {
+        return Order::withoutGlobalScopes()
+            ->where('tenant_id', $this->tenant($slug)->id)
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->count();
     }
 }

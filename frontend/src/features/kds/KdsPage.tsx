@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { StreamIndicator } from '../../components/StreamIndicator'
 import { WorkHeader } from '../../components/WorkHeader'
 import { Button } from '../../components/ui/Button'
+import { Select } from '../../components/ui/Select'
 import { Spinner } from '../../components/ui/Spinner'
 import { useActiveTenant } from '../../hooks/useActiveTenant'
 import { useBrandTheme } from '../../hooks/useBrandTheme'
@@ -60,11 +61,11 @@ export default function KdsPage() {
         )}
         <div className="ml-auto flex items-center gap-2">
           {branches.length > 1 && (
-            <select
+            <Select
               aria-label="Filter by branch"
               value={branchId ?? ''}
               onChange={(event) => setBranchId(event.target.value ? Number(event.target.value) : null)}
-              className="h-9 rounded-lg border border-white/10 bg-night-raised px-3 text-sm font-medium text-slate-200 outline-none focus:border-white/30"
+              surface="dark"
             >
               <option value="">All branches</option>
               {branches.map((branch) => (
@@ -72,7 +73,7 @@ export default function KdsPage() {
                   {branch.name}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           <button
             type="button"

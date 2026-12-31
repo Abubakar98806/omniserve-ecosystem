@@ -28,6 +28,7 @@ class StorefrontController extends Controller
             'tenant' => new TenantResource($context->tenant()),
             'branches' => BranchResource::collection($workspaces->openBranches()),
             'categories' => CategoryResource::collection($menu->forCustomers()),
+            'popular_item_ids' => $menu->popularItemIds(),
         ]);
     }
 

@@ -18,6 +18,9 @@ const EVENTS: Record<string, string> = {
   'branch.updated': 'Branch changed',
   'menu-item.created': 'Menu item added',
   'menu-item.updated': 'Menu item changed',
+  'team.member-added': 'Team member added',
+  'team.member-updated': 'Team member changed',
+  'orders.exported': 'Orders exported',
   'password.reset': 'Password reset',
 }
 

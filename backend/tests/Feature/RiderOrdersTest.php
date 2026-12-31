@@ -41,13 +41,26 @@ class RiderOrdersTest extends TestCase
 
         $this->patchJson("/api/orders/{$order->id}/status", ['status' => 'dispatched'])->assertOk();
 
-        $this->getJson('/api/rider/orders')
-            ->assertOk()
-            ->assertJsonPath('data.assigned.0.id', $order->id)
-            ->assertJsonPath('data.assigned.0.status_logs.2.to', 'dispatched')
-            ->assertJsonPath('data.assigned.0.status_logs.2.user.id', $rider->id)
-            ->assertJsonPath('data.assigned.0.status_logs.2.user.role', 'rider')
-            ->assertJsonPath('data.assigned.0.status_logs.2.ip_address', null);
+        $log = collect($this->getJson('/api/rider/orders')->assertOk()->json('data.assigned'))->firstWhere('id', $order->id)['status_logs'][2];
+
+        $this->assertSame('dispatched', $log['to']);
+        $this->assertSame($rider->id, $log['user']['id']);
+        $this->assertSame('rider', $log['user']['role']);
+        $this->assertNull($log['ip_address']);
+    }
+
+    public function test_delivered_today_starts_at_midnight_where_the_restaurant_is(): void
+    {
+        // 21:00 on 14 January in New York, which is already 15 January in UTC.
+        $this->travelTo('2027-01-15 02:00:00');
+        $rider = $this->actingAsStaff('burger-lab', UserRole::Rider);
+        $branch = $this->tenant('burger-lab')->branches()->first();
+
+        foreach (['2027-01-14 04:30:00', '2027-01-14 05:30:00', '2027-01-15 01:00:00'] as $deliveredAt) {
+            Order::factory()->delivery()->status(OrderStatus::Delivered)->create(['branch_id' => $branch->id, 'rider_id' => $rider->id, 'delivered_at' => $deliveredAt]);
+        }
+
+        $this->getJson('/api/rider/orders')->assertOk()->assertJsonPath('meta.delivered_today', 2);
     }
 
     private function readyDeliveryOrder(): Order

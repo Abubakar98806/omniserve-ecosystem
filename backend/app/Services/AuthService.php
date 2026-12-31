@@ -42,6 +42,10 @@ class AuthService
             throw ValidationException::withMessages(['email' => 'Incorrect email or password.']);
         }
 
+        if (! $user->isActive()) {
+            throw ValidationException::withMessages(['email' => 'This account has been switched off. Ask the workspace owner to turn it back on.']);
+        }
+
         abort_if(
             $user->tenant !== null && ! $user->tenant->subscription_status->allowsAccess(),
             Response::HTTP_PAYMENT_REQUIRED,

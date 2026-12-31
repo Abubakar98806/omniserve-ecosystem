@@ -7,15 +7,27 @@ use App\Models\MenuItem;
 use App\Models\User;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
 use App\Repositories\Contracts\MenuItemRepositoryInterface;
+use App\Repositories\Contracts\OrderItemRepositoryInterface;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class MenuService
 {
+    private const POPULAR_DAYS = 30;
+
+    private const POPULAR_LIMIT = 4;
+
+    /** Below this an item is not popular, only recent. */
+    private const POPULAR_MINIMUM_SOLD = 10;
+
+    private const POPULAR_CACHE_MINUTES = 10;
+
     public function __construct(
         private CategoryRepositoryInterface $categories,
         private MenuItemRepositoryInterface $menuItems,
+        private OrderItemRepositoryInterface $orderItems,
         private TenantContext $context,
         private AuditService $audit,
     ) {}
@@ -38,6 +50,19 @@ class MenuService
     public function forCustomers(): Collection
     {
         return $this->categories->allWithAvailableItems();
+    }
+
+    /**
+     * The items customers order most, for a mark on the storefront. Kept for a
+     * few minutes, because every visitor asks for them.
+     *
+     * @return list<int>
+     */
+    public function popularItemIds(): array
+    {
+        return Cache::remember("tenant:{$this->context->id()}:popular-items", now()->addMinutes(self::POPULAR_CACHE_MINUTES), fn (): array => $this->orderItems
+            ->popularMenuItemIds(now()->subDays(self::POPULAR_DAYS), self::POPULAR_MINIMUM_SOLD, self::POPULAR_LIMIT)
+            ->all());
     }
 
     /**

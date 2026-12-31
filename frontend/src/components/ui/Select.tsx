@@ -2,11 +2,16 @@ import { ChevronDown } from 'lucide-react'
 import type { SelectHTMLAttributes } from 'react'
 import { cn } from './cn'
 
-export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+const SURFACES = {
+  light: 'h-10 border-slate-200/80 bg-white text-slate-700 shadow-card hover:border-slate-300 focus:border-brand focus:ring-2 focus:ring-brand/20',
+  dark: 'h-9 border-white/10 bg-night-raised text-slate-200 hover:border-white/25 focus:border-white/30',
+}
+
+export function Select({ className, children, surface = 'light', ...props }: SelectHTMLAttributes<HTMLSelectElement> & { surface?: keyof typeof SURFACES }) {
   return (
     <div className={cn('relative inline-flex', className)}>
       <select
-        className="h-10 w-full appearance-none rounded-lg border border-slate-200/80 bg-white py-0 pr-9 pl-3 text-sm font-medium text-slate-700 shadow-card transition outline-none hover:border-slate-300 focus:border-brand focus:ring-2 focus:ring-brand/20"
+        className={cn('w-full appearance-none rounded-lg border py-0 pr-9 pl-3 text-sm font-medium transition outline-none', SURFACES[surface])}
         {...props}
       >
         {children}
